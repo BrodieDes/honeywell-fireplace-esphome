@@ -58,10 +58,9 @@ To turn the fire off with the remote while its display already says OFF, cycle t
 
 ### Case
 
-A printable snap-fit case for the perfboard build is in [case/](case/):
+A printable case for the perfboard build is in [case/](case/). It has an external antenna, an exposed USB-C port, keyholes for wall screws, and a lid screwed into heat-set brass inserts. The folder has:
 - an OpenSCAD source, with every dimension as a parameter
 - STLs
-- a Bambu Studio 3MF
 
 [case/PRINT-NOTES.md](case/PRINT-NOTES.md) has the settings. Print it in PETG or ASA, not PLA, because it may sit near the fireplace.
 

@@ -1,5 +1,7 @@
 // Fireplace RF case: Freenove ESP32-S3 WROOM + Ebyte E07-M1101D (CC1101) on a
 // 17 x 20 hole perfboard. Print in PETG or ASA. Render with part = "base" / "lid".
+// External SMA antenna, USB-C exposed for power, keyhole wall mount, and a lid held by
+// four M3 screws into heat-set brass inserts in corner columns outside the walls.
 //
 // Coordinates: interior origin at the inside corner of the connector end wall,
 // left wall and floor. X = width, Y = length (connector end at Y = 0), Z = up.
@@ -22,7 +24,7 @@ usb_h = 3.26;
 cc_w = 15;  cc_l = 28;
 
 // ---- Case ----
-wall = 2;  floor_t = 2;  lid_t = 2;
+wall = 2;  floor_t = 2;  lid_t = 3;
 gap = 0.3;                // perfboard to connector wall
 pb_side = 2.2;            // room each side for the snap hooks
 pb_z = 4;                 // perfboard underside above the floor (solder side clearance)
@@ -33,6 +35,16 @@ in_h = 26;
 antenna_hole_d = 6.0;     // as measured. SMA thread is nominally 6.35 mm: drill out if tight
 usb_open_w = 13;          // per plug overmould
 usb_open_h = 7.5;
+
+// ---- Lid screws: M3 into heat-set inserts ----
+// Defaults suit the common M3 x 5.7 mm insert (CNC Kitchen / Voron style, 4.6 mm OD).
+// Check your insert's spec sheet: the hole is usually 0.4-0.6 mm under the insert's OD.
+insert_hole_d = 4.0;      // pilot hole for the insert
+insert_depth = 6.5;       // insert length + ~0.8 mm for displaced plastic
+boss_d = 9;               // corner column diameter (>= 2.4 mm of plastic around the insert)
+boss_off = 2.5;           // column centre, outward from the outer corner along X and Y
+screw_clear_d = 3.4;      // M3 clearance through the lid
+csk_d = 6.8;              // countersink for M3 flat head (ISO 10642). 0 = plain hole for button heads
 
 function col(c) = pb_side + pitch / 2 + c * pitch;
 function row(r) = gap + pitch / 2 + (pb_rows - 1 - r) * pitch;
@@ -50,17 +62,22 @@ hook_rows = [4, 15];
 
 module base() {
   difference() {
-    translate([-wall, -wall, -floor_t])
-      cube([in_w + 2 * wall, in_l + 2 * wall, floor_t + in_h]);
+    union() {
+      translate([-wall, -wall, -floor_t])
+        cube([in_w + 2 * wall, in_l + 2 * wall, floor_t + in_h]);
+      // Corner columns for the lid screws, outside the walls so nothing inside moves
+      for (c = corners()) translate([0, 0, -floor_t]) corner_web(c, floor_t + in_h);
+    }
     cube([in_w, in_l, in_h + 1]);
-    // USB-C: one opening for both ports
-    translate([esp_left + usb_from_left[0] - usb_open_w / 2, -wall - 1, usb_z - usb_open_h / 2])
-      cube([usb_from_left[1] - usb_from_left[0] + usb_open_w, wall + 2, usb_open_h]);
+    for (c = corners()) translate([c[0], c[1], in_h - insert_depth]) {
+      cylinder(d = insert_hole_d, h = insert_depth + 1);
+      translate([0, 0, insert_depth - 0.6]) cylinder(d1 = insert_hole_d, d2 = insert_hole_d + 1.2, h = 0.61); // lead-in
+    }
+    // USB-C: one opening for both ports (cut deep enough to clear the corner web too)
+    translate([esp_left + usb_from_left[0] - usb_open_w / 2, -wall - boss_d - 1, usb_z - usb_open_h / 2])
+      cube([usb_from_left[1] - usb_from_left[0] + usb_open_w, wall + boss_d + 2, usb_open_h]);
     // Antenna SMA
-    translate([sma_x, 1, sma_z]) rotate([90, 0, 0]) cylinder(d = antenna_hole_d, h = wall + 2);
-    // Lid snap grooves along the long walls
-    for (x = [-0.5, in_w - 0.5])
-      translate([x, 4, in_h - 1.8]) cube([1, in_l - 8, 0.8]);
+    translate([sma_x, 1, sma_z]) rotate([90, 0, 0]) cylinder(d = antenna_hole_d, h = wall + boss_d + 2);
     // Keyholes for wall mounting (M3/#6 pan head)
     for (y = [in_l * 0.25, in_l * 0.75]) translate([in_w / 2, y, -floor_t - 1]) {
       cylinder(d = 7.5, h = floor_t + 2);
@@ -73,6 +90,20 @@ module base() {
   for (r = hook_rows) {
     translate([pb_side, row(r), 0]) hook();
     translate([in_w - pb_side, row(r), 0]) mirror([1, 0, 0]) hook();
+  }
+}
+
+// Screw column centres: just outside each outer corner.
+function corners() = [for (x = [-wall - boss_off, in_w + wall + boss_off])
+                      for (y = [-wall - boss_off, in_l + wall + boss_off]) [x, y]];
+
+// Column plus a web that blends it into both walls of its corner (the interior is cut away after).
+module corner_web(c, h) {
+  web = 8;   // how far the web runs along each wall from the outer corner
+  hull() {
+    translate([c[0], c[1], 0]) cylinder(d = boss_d, h = h);
+    translate([c[0] < 0 ? -wall : in_w + wall - web, c[1] < 0 ? -wall : in_l + wall - web, 0])
+      cube([web, web, h]);
   }
 }
 
@@ -89,18 +120,21 @@ module hook() {
 }
 
 module lid() {
-  lip = 1.2;  lip_h = 3;  clr = 0.2;
-  translate([-wall, -wall, 0]) cube([in_w + 2 * wall, in_l + 2 * wall, lid_t]);
-  // Lips on the long walls only: the end walls carry the connector openings
-  for (side = [0, 1]) {
-    x = side == 0 ? clr : in_w - clr - lip;
-    translate([x, 5, -lip_h]) {
-      cube([lip, in_l - 10, lip_h]);
-      // snap bead into the wall groove
-      bx = side == 0 ? 0 : lip;
-      translate([bx, 0, 1.8 - 0.8 + 0.4]) rotate([-90, 0, 0]) cylinder(d = 0.8, h = in_l - 10, $fn = 16);
+  lip = 1.2;  lip_h = 3;  clr = 0.25;
+  difference() {
+    union() {
+      translate([-wall, -wall, 0]) cube([in_w + 2 * wall, in_l + 2 * wall, lid_t]);
+      for (c = corners()) corner_web(c, lid_t);
+    }
+    for (c = corners()) translate([c[0], c[1], -1]) {
+      cylinder(d = screw_clear_d, h = lid_t + 2);
+      if (csk_d > 0)   // 90 degree countersink, on the top face
+        translate([0, 0, 1 + lid_t - (csk_d - screw_clear_d) / 2])
+          cylinder(d1 = screw_clear_d, d2 = csk_d, h = (csk_d - screw_clear_d) / 2 + 0.01);
     }
   }
+  // Locating lips on the long walls only: the end walls carry the connector openings
+  for (x = [clr, in_w - clr - lip]) translate([x, 5, -lip_h]) cube([lip, in_l - 10, lip_h]);
 }
 
 // Ghost boards for checking fit (assembly view only)
